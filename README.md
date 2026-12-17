@@ -1,4 +1,4 @@
-# GlafenPaint v13.1
+# GlafenPaint v14.2
 
 GlafenPaint is a free, offline pixel and sprite paint tool by GlafenTech LLC.
 It runs in your web browser straight from a single HTML file. There is nothing
@@ -6,14 +6,14 @@ to install, it works with no internet connection, and your files stay on your
 own computer.
 
 - **Try it online:** <https://glafebe6.github.io/glafenpaint/>
-- **Download for offline use:** [Releases](https://github.com/GLAFEBE6/glafenpaint/releases) (get `GlafenPaint-v13.1.zip`)
+- **Download for offline use:** [Releases](https://github.com/GLAFEBE6/glafenpaint/releases) (get `GlafenPaint-v14.2.zip`)
 - **Website:** <https://glafentech.com>
 
 ## Run it offline
 
-1. Download `GlafenPaint-v13.1.zip` from the [Releases](https://github.com/GLAFEBE6/glafenpaint/releases) page.
+1. Download `GlafenPaint-v14.2.zip` from the [Releases](https://github.com/GLAFEBE6/glafenpaint/releases) page.
 2. Unzip it. Right-click the zip and choose "Extract All...".
-3. Open the `GlafenPaint-v13.1` folder and double-click `GlafenPaint.html`.
+3. Open the `GlafenPaint-v14.2` folder and double-click `GlafenPaint.html`.
 4. It opens in your default web browser: Chrome, Edge, Brave, or Firefox.
 
 The zip also includes the app icons and a README with beginner steps for making
@@ -32,13 +32,15 @@ a Windows desktop shortcut with the GlafenPaint icon.
 
 - Pick a tool from the left column. Left-click draws with the primary color, and right-click draws with the secondary color.
 - Main tools: Pencil (P), Eraser (E), Fill (F), Eyedropper (I), Brush (B), Airbrush (K), Text (T), and Rectangle select (M).
+- Rectangle and circle tools have a Square or Circle checkbox to keep a true square or true circle. The line tool has an "Adjust ends" checkbox: when checked, drag the handles on a line's ends before it is set (modern Paint); unchecked, the line is set on mouse-up, like classic MS Paint.
 - Below the tools are Flip H, Flip V, Rotate +90, Rotate -90, Copy, Cut, Paste, and Del.
+- While you drag a line, rectangle, circle, selection, or text box, the bottom bar shows its size (w and h) and the x and y of where the drag started and where it ends.
 - The right side pane holds Animation, Preview, Frame grid, Palette, and Sprite check.
 - Click the "Shortcuts" button at the top to see every keyboard shortcut.
 
 ## Version
 
-GlafenPaint v13.1, December 16, 2026.
+GlafenPaint v14.2, December 17, 2026.
 
 ## License
 
