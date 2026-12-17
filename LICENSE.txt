@@ -1,0 +1,23 @@
+GlafenPaint License
+===================
+
+Copyright (c) 2026 GlafenTech LLC. All other rights reserved.
+
+1. Free use
+GlafenPaint is free to use for personal and commercial purposes. You may use
+GlafenPaint to create artwork, and the artwork you make with it is yours to
+use, share, and sell.
+
+2. Sharing copies
+You may share unmodified copies of GlafenPaint with others, free of charge,
+as long as this license is included with each copy.
+
+3. No resale
+You may not sell, resell, sublicense, or bundle GlafenPaint itself, or any
+modified version of GlafenPaint, for a fee.
+
+4. No warranty
+GlafenPaint is provided "as is", without warranty of any kind. GlafenTech LLC
+is not liable for any damages arising from the use of GlafenPaint.
+
+(c) 2026 GlafenTech LLC. All other rights reserved.
