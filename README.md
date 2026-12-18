@@ -1,4 +1,4 @@
-# GlafenPaint v14.2
+# GlafenPaint v14.3
 
 GlafenPaint is a free, offline pixel and sprite paint tool by GlafenTech LLC.
 It runs in your web browser straight from a single HTML file. There is nothing
@@ -6,14 +6,14 @@ to install, it works with no internet connection, and your files stay on your
 own computer.
 
 - **Try it online:** <https://glafebe6.github.io/glafenpaint/>
-- **Download for offline use:** [Releases](https://github.com/GLAFEBE6/glafenpaint/releases) (get `GlafenPaint-v14.2.zip`)
+- **Download for offline use:** [Releases](https://github.com/GLAFEBE6/glafenpaint/releases) (get `GlafenPaint-v14.3.zip`)
 - **Website:** <https://glafentech.com>
 
 ## Run it offline
 
-1. Download `GlafenPaint-v14.2.zip` from the [Releases](https://github.com/GLAFEBE6/glafenpaint/releases) page.
+1. Download `GlafenPaint-v14.3.zip` from the [Releases](https://github.com/GLAFEBE6/glafenpaint/releases) page.
 2. Unzip it. Right-click the zip and choose "Extract All...".
-3. Open the `GlafenPaint-v14.2` folder and double-click `GlafenPaint.html`.
+3. Open the `GlafenPaint-v14.3` folder and double-click `GlafenPaint.html`.
 4. It opens in your default web browser: Chrome, Edge, Brave, or Firefox.
 
 The zip also includes the app icons and a README with beginner steps for making
@@ -40,7 +40,7 @@ a Windows desktop shortcut with the GlafenPaint icon.
 
 ## Version
 
-GlafenPaint v14.2, December 17, 2026.
+GlafenPaint v14.3, December 17, 2026.
 
 ## License
 
