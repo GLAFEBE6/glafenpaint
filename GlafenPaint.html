@@ -2075,6 +2075,118 @@ function gpMsNiceLength(targetPx){
   } else px = gpMs.cal.pxPerUnit * real;
   return {px, label:gpMsFmt(real,4)+" "+unit};
 }
+function gpMsXml(s){
+  return String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+function gpMsNum(n){
+  if(!Number.isFinite(n)) return "0";
+  let s=n.toFixed(6).replace(/\.?0+$/,"");
+  return s==="-0"?"0":s;
+}
+function gpMsSvgScale(){
+  if(!gpMs.cal || !(gpMs.cal.pxPerUnit>0)) return {calUnit:"px", svgUnit:"px", pxPer:1};
+  let u=gpMs.cal.unit, px=gpMs.cal.pxPerUnit;
+  if(u==="mm"||u==="cm"||u==="in") return {calUnit:u, svgUnit:u, pxPer:px};
+  if(u==="ft") return {calUnit:"ft", svgUnit:"in", pxPer:px/12};
+  if(u==="mil") return {calUnit:"mil", svgUnit:"in", pxPer:px*1000};
+  return {calUnit:u, svgUnit:"px", pxPer:1};
+}
+function gpMsSvgPt(pt, pxPer){return {x:pt.x/pxPer, y:pt.y/pxPer}}
+function gpMsSvgBuild(includeLabels){
+  if(!p) return "";
+  let sc=gpMsSvgScale();
+  let W=p.width/sc.pxPer, H=p.height/sc.pxPer;
+  let maxDim=Math.max(W,H);
+  let stroke=Math.max(maxDim*0.002, maxDim*1e-6);
+  let font=Math.max(maxDim*0.014, maxDim*1e-6);
+  let mark=Math.max(maxDim*0.006, stroke);
+  let items=gpMs.items.filter(it=>it.visible);
+  let geom=[], notes=[], cal=[];
+  let P=pt=>{ let q=gpMsSvgPt(pt, sc.pxPer); return gpMsNum(q.x)+" "+gpMsNum(q.y); };
+  let N=n=>gpMsNum(n/sc.pxPer);
+  for(let item of items){
+    let pts=item.points;
+    if(item.type==="distance" && pts.length>=2){
+      let a0=gpMsSvgPt(pts[0], sc.pxPer), a1=gpMsSvgPt(pts[1], sc.pxPer);
+      geom.push('<line x1="'+gpMsNum(a0.x)+'" y1="'+gpMsNum(a0.y)+'" x2="'+gpMsNum(a1.x)+'" y2="'+gpMsNum(a1.y)+'"/>');
+    } else if(item.type==="polyline" && pts.length>=2){
+      let closed=gpMsDist(pts[0], pts[pts.length-1])<=0.51;
+      let list=(closed?pts.slice(0,-1):pts).map(P).join(" ");
+      geom.push(closed?'<polygon points="'+list+'"/>':'<polyline points="'+list+'"/>');
+    } else if(item.type==="circle" && pts.length>=3){
+      let c=gpMsCircle(pts[0], pts[1], pts[2]);
+      if(c) geom.push('<circle cx="'+N(c.cx)+'" cy="'+N(c.cy)+'" r="'+N(c.r)+'"/>');
+    } else if(item.type==="arc" && pts.length>=3){
+      let arc=gpMsArc(pts[0], pts[1], pts[2]);
+      if(arc){
+        let a0=gpMsSvgPt(pts[0], sc.pxPer), a1=gpMsSvgPt(pts[2], sc.pxPer);
+        let large=arc.sweepRad>Math.PI?1:0;
+        let sweep=arc.ccw?1:0;
+        geom.push('<path d="M '+gpMsNum(a0.x)+' '+gpMsNum(a0.y)+' A '+N(arc.r)+' '+N(arc.r)+' 0 '+large+' '+sweep+' '+gpMsNum(a1.x)+' '+gpMsNum(a1.y)+'"/>');
+      }
+    } else if(item.type==="angle" && pts.length>=3){
+      geom.push('<polyline points="'+P(pts[0])+' '+P(pts[1])+' '+P(pts[2])+'"/>');
+    }
+    if(!includeLabels) continue;
+    for(let pt of pts){
+      let q=gpMsSvgPt(pt, sc.pxPer);
+      notes.push('<circle cx="'+gpMsNum(q.x)+'" cy="'+gpMsNum(q.y)+'" r="'+gpMsNum(mark)+'" fill="#111111" stroke="none"/>');
+    }
+    let center=gpMsCenterOf(item);
+    if(center){
+      let q=gpMsSvgPt(center, sc.pxPer);
+      notes.push('<path d="M '+gpMsNum(q.x-mark*1.6)+' '+gpMsNum(q.y)+' L '+gpMsNum(q.x+mark*1.6)+' '+gpMsNum(q.y)+' M '+gpMsNum(q.x)+' '+gpMsNum(q.y-mark*1.6)+' L '+gpMsNum(q.x)+' '+gpMsNum(q.y+mark*1.6)+'" fill="none" stroke="#111111" stroke-width="'+gpMsNum(stroke)+'"/>');
+    }
+    if(item.type==="angle" && pts.length>=3){
+      let v=pts[1], rPx=Math.min(gpMsDist(pts[0], v), gpMsDist(pts[2], v))*0.28;
+      if(rPx>0.5){
+        let a0=Math.atan2(pts[0].y-v.y, pts[0].x-v.x);
+        let a1=Math.atan2(pts[2].y-v.y, pts[2].x-v.x);
+        let d=gpMsNormAng(a1-a0);
+        let ccw=d<=Math.PI;
+        let sweep=ccw?d:gpMsNormAng(a0-a1);
+        let sPt={x:v.x+Math.cos(a0)*rPx, y:v.y+Math.sin(a0)*rPx};
+        let ePt=ccw?{x:v.x+Math.cos(a1)*rPx, y:v.y+Math.sin(a1)*rPx}:{x:v.x+Math.cos(a1)*rPx, y:v.y+Math.sin(a1)*rPx};
+        let q0=gpMsSvgPt(sPt, sc.pxPer), q1=gpMsSvgPt(ePt, sc.pxPer);
+        notes.push('<path d="M '+gpMsNum(q0.x)+' '+gpMsNum(q0.y)+' A '+N(rPx)+' '+N(rPx)+' 0 '+(sweep>Math.PI?1:0)+' '+(ccw?1:0)+' '+gpMsNum(q1.x)+' '+gpMsNum(q1.y)+'" fill="none" stroke="#111111" stroke-width="'+gpMsNum(stroke)+'"/>');
+      }
+    }
+    let m=gpMsMetrics(item);
+    let anchor=gpMsSvgPt(pts[pts.length-1], sc.pxPer);
+    let label=item.label+": "+m.value+" "+m.unit;
+    notes.push('<text x="'+gpMsNum(anchor.x+font*0.35)+'" y="'+gpMsNum(anchor.y-font*0.25)+'" font-size="'+gpMsNum(font)+'" font-family="sans-serif" fill="#111111" stroke="none">'+gpMsXml(label)+'</text>');
+  }
+  if(includeLabels && gpMs.cal){
+    let a0=gpMsSvgPt(gpMs.cal.p0, sc.pxPer), a1=gpMsSvgPt(gpMs.cal.p1, sc.pxPer);
+    cal.push('<line x1="'+gpMsNum(a0.x)+'" y1="'+gpMsNum(a0.y)+'" x2="'+gpMsNum(a1.x)+'" y2="'+gpMsNum(a1.y)+'" stroke-dasharray="'+gpMsNum(stroke*4)+' '+gpMsNum(stroke*3)+'"/>');
+    cal.push('<text x="'+gpMsNum((a0.x+a1.x)/2)+'" y="'+gpMsNum((a0.y+a1.y)/2-font*0.3)+'" font-size="'+gpMsNum(font)+'" font-family="sans-serif" fill="#111111" stroke="none">'+gpMsXml(gpMsFmt(gpMs.cal.length,4)+" "+gpMs.cal.unit)+'</text>');
+  }
+  let unitAttr=sc.svgUnit;
+  let comment="GlafenPaint Measure SVG. unit="+sc.svgUnit+"; calibrationUnit="+sc.calUnit+"; pxPerUnit="+(gpMs.cal?gpMsFmt(gpMs.cal.pxPerUnit,6):"1")+"; pxPerSvgUnit="+gpMsFmt(sc.pxPer,6)+"; shapes="+items.length+"; canvasPx="+p.width+"x"+p.height+"; canvasBounds=0 0 "+gpMsNum(W)+" "+gpMsNum(H);
+  let out='<?xml version="1.0" encoding="UTF-8"?>\n';
+  out+='<!-- '+comment+' -->\n';
+  out+='<svg xmlns="http://www.w3.org/2000/svg" width="'+gpMsNum(W)+unitAttr+'" height="'+gpMsNum(H)+unitAttr+'" viewBox="0 0 '+gpMsNum(W)+' '+gpMsNum(H)+'">\n';
+  out+='<g id="traced-geometry" fill="none" stroke="#111111" stroke-width="'+gpMsNum(stroke)+'" stroke-linecap="round" stroke-linejoin="round">\n';
+  out+=geom.join("\n")+"\n</g>\n";
+  if(includeLabels && cal.length){
+    out+='<g id="calibration" fill="none" stroke="#111111" stroke-width="'+gpMsNum(stroke)+'">\n'+cal.join("\n")+"\n</g>\n";
+  }
+  if(includeLabels && notes.length){
+    out+='<g id="annotations">\n'+notes.join("\n")+"\n</g>\n";
+  }
+  out+="</svg>\n";
+  return out;
+}
+function gpMsExportSvg(){
+  let include=d("ms-svg-labels")?d("ms-svg-labels").checked:true;
+  let svg=gpMsSvgBuild(include);
+  if(!svg){ C("Nothing to export."); return ""; }
+  gpMs.lastSvg=svg;
+  let name=(d("filename").value.trim()||"sprite.png").replace(/\.png$/i,"")+"-measured.svg";
+  hi(name, svg, "image/svg+xml");
+  C(include?"Exported annotated SVG.":"Exported CAD SVG geometry.");
+  return svg;
+}
 async function gpMsExportPng(){
   if(!p) return;
   let pad=48;
@@ -2193,6 +2305,7 @@ function gpMsBind(){
     if(e.target.closest("#ms-csv")){ gpMsCopy(","); return; }
     if(e.target.closest("#ms-tsv")){ gpMsCopy("\t"); return; }
     if(e.target.closest("#ms-export")){ gpMsExportPng().catch(fe); return; }
+    if(e.target.closest("#ms-export-svg")){ gpMsExportSvg(); return; }
     let del=e.target.closest("[data-ms-del]");
     if(del){ gpMs.selected=Number(del.dataset.msDel); gpMsDeleteSelected(); return; }
     let row=e.target.closest("tr[data-id]");
@@ -2266,6 +2379,8 @@ function gpMsInject(){
           <button type="button" id="ms-csv">Copy CSV</button>
           <button type="button" id="ms-tsv">Copy TSV</button>
           <button type="button" id="ms-export">Export annotated PNG</button>
+          <button type="button" id="ms-export-svg">Export SVG</button>
+          <label class="check"><input id="ms-svg-labels" type="checkbox" checked> Include labels</label>
           <button type="button" id="ms-clear">Clear measurements</button>
         </div>
         <p class="note">Measure mode does not change the canvas. Hold Shift to snap to horizontal, vertical, or 45 degrees. Snap nodes pulls to nearby endpoints and circle or arc centers. Hold Alt to bypass node snap. Drag handles to adjust. Arrow keys nudge the selected point. Double-click or Enter finishes a polyline.</p>
@@ -2438,6 +2553,7 @@ function gpMsAttachApi(){
     csv:()=>gpMsCsv(","),
     tsv:()=>gpMsCsv("\t"),
     exportPng:()=>gpMsExportPng(),
+    exportSvg:(includeLabels)=>gpMsSvgBuild(includeLabels!==false),
     metrics:gpMsMetrics
   };
 }

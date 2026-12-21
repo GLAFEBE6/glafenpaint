@@ -36,7 +36,7 @@ a Windows desktop shortcut with the GlafenPaint icon.
 - Below the tools are Flip H, Flip V, Rotate +90, Rotate -90, Copy, Cut, Paste, and Del.
 - While you drag a line, rectangle, circle, selection, or text box, the bottom bar shows its size (w and h) and the x and y of where the drag started and where it ends.
 - The right side pane holds Layers, Animation, Preview, Frame grid, Palette, Measure, and Sprite check.
-- Measure (D) is non-destructive. Calibrate with two clicks on a known length, then measure Distance, Circle, Arc, Angle, or a polyline. Hold Shift to snap to horizontal, vertical, or 45 degrees. Snap nodes is on by default and pulls to nearby endpoints and circle or arc centers. Hold Alt to bypass node snap. The Measurements overlay can be shown or hidden from the Layers pane or the Measure pane. Copy CSV or TSV, or export an annotated PNG without changing the canvas.
+- Measure (D) is non-destructive. Calibrate with two clicks on a known length, then measure Distance, Circle, Arc, Angle, or a polyline. Hold Shift to snap to horizontal, vertical, or 45 degrees. Snap nodes is on by default and pulls to nearby endpoints and circle or arc centers. Hold Alt to bypass node snap. The Measurements overlay can be shown or hidden from the Layers pane or the Measure pane. Copy CSV or TSV, or export an annotated PNG or a 1:1 SVG without changing the canvas. Include labels can be turned off for bare CAD geometry.
 - Click the "Shortcuts" button at the top to see every keyboard shortcut.
 
 ## Version
