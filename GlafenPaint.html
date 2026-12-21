@@ -802,6 +802,46 @@ body.drag .drop { display: flex; }
 .pane-measure .ms-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 6px 0; }
 .pane-measure .ms-modes button { min-width: 0; padding: 4px 2px; font-size: 11px; }
 .pane-measure .ms-modes button.on { background: var(--gt-accent); color: #000; border-color: var(--gt-accent); font-weight: 650; }
+.pane-measure .ms-primary { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0; }
+.pane-measure .ms-primary button {
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 4px;
+  font-size: 13px;
+  font-weight: 650;
+  background: var(--gt-grey-dark);
+  color: var(--gt-text);
+  border: 1px solid var(--gt-grey-mid);
+  border-radius: 2px;
+}
+.pane-measure .ms-primary button.on { background: var(--gt-accent); color: #000; border-color: var(--gt-accent); }
+.pane-measure .ms-secondary { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 0 0 6px; }
+.pane-measure .ms-secondary button { min-width: 0; padding: 4px 2px; font-size: 11px; }
+.pane-measure .ms-secondary button.on { background: var(--gt-accent); color: #000; border-color: var(--gt-accent); font-weight: 650; }
+.layer-list { display: flex; flex-direction: column; gap: 4px; margin: 4px 0; }
+.layer-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  background: var(--gt-grey-dark);
+  border: 1px solid var(--gt-grey-mid);
+  border-radius: 2px;
+}
+.layer-row.is-overlay { border-color: var(--gt-accent); }
+.layer-row .layer-name { flex: 1; min-width: 0; color: var(--gt-text); font-size: 12px; }
+.layer-row .layer-note { display: block; color: var(--gt-muted); font-size: 10px; }
+.layer-eye {
+  width: 28px;
+  height: 22px;
+  padding: 0;
+  background: var(--gt-bg);
+  color: var(--gt-text);
+  border: 1px solid var(--gt-grey-mid);
+  border-radius: 2px;
+  font-size: 11px;
+}
+.layer-eye.is-off { color: var(--gt-muted); }
 #ms-loupe {
   position: absolute;
   z-index: 8;
@@ -1387,7 +1427,11 @@ var gpMs = {
   redo: [],
   lastClick: 0,
   lastPt: null,
-  bound: false
+  bound: false,
+  snapNodes: true,
+  snapHit: null,
+  layerVisible: true,
+  canvasVisible: true
 };
 var gpMsUnits = {in:1, mm:25.4, cm:2.54, ft:1/12, mil:1000};
 function gpMsOn(){return a.tool==="measure"}
@@ -1415,11 +1459,58 @@ function gpMsSnap(x0,y0,x1,y1){
   let ang=Math.atan2(dy,dx), step=Math.PI/4, snapped=Math.round(ang/step)*step;
   return {x:x0+Math.cos(snapped)*len, y:y0+Math.sin(snapped)*len};
 }
-function gpMsEventPt(e, shift, origin){
+function gpMsEventPt(e, shift, origin, exclude){
   let t=d("view").getBoundingClientRect();
   let p={x:(e.clientX-t.left+a.panX)/a.zoom, y:(e.clientY-t.top+a.panY)/a.zoom};
   if(shift && origin) p=gpMsSnap(origin.x, origin.y, p.x, p.y);
-  return p;
+  return gpMsApplyNodeSnap(p, e, exclude);
+}
+function gpMsNormAng(a){return (a%(Math.PI*2)+Math.PI*2)%(Math.PI*2)}
+function gpMsArc(p0,p1,p2){
+  let c=gpMsCircle(p0,p1,p2);
+  if(!c) return null;
+  let a0=Math.atan2(p0.y-c.cy, p0.x-c.cx);
+  let am=Math.atan2(p1.y-c.cy, p1.x-c.cx);
+  let a2=Math.atan2(p2.y-c.cy, p2.x-c.cx);
+  let d02=gpMsNormAng(a2-a0), d0m=gpMsNormAng(am-a0);
+  let ccw=d0m<=d02+1e-9;
+  let sweepRad=ccw?d02:gpMsNormAng(a0-a2);
+  if(sweepRad<1e-9) return null;
+  return {cx:c.cx, cy:c.cy, r:c.r, a0, a2, ccw, sweepRad, sweepDeg:sweepRad*180/Math.PI, arcLen:c.r*sweepRad, chord:gpMsDist(p0,p2)};
+}
+function gpMsCenterOf(item){
+  if(!item || (item.type!=="circle" && item.type!=="arc")) return null;
+  let c=item.type==="arc"?gpMsArc(item.points[0], item.points[1], item.points[2]):gpMsCircle(item.points[0], item.points[1], item.points[2]);
+  return c?{x:c.cx, y:c.cy}:null;
+}
+function gpMsSnapTargets(exclude){
+  let out=[];
+  let add=(pt, kind, id, idx)=>{
+    if(!pt) return;
+    if(exclude && exclude.id===id && exclude.idx===idx && exclude.kind===kind) return;
+    out.push({x:pt.x, y:pt.y, kind, id, idx});
+  };
+  if(gpMs.cal){ add(gpMs.cal.p0, "node", "cal", 0); add(gpMs.cal.p1, "node", "cal", 1); }
+  for(let item of gpMs.items){
+    item.points.forEach((pt,i)=>add(pt, "node", item.id, i));
+    let c=gpMsCenterOf(item);
+    if(c) add(c, "center", item.id, -1);
+  }
+  if(gpMs.draft) gpMs.draft.points.forEach((pt,i)=>add(pt, "node", "draft", i));
+  return out;
+}
+function gpMsApplyNodeSnap(pt, e, exclude){
+  gpMs.snapHit=null;
+  if(!gpMs.snapNodes || (e && e.altKey)) return pt;
+  let best=null, bd=11;
+  for(let t of gpMsSnapTargets(exclude)){
+    let s=gpMsScreen(t), c=gpMsScreen(pt);
+    let dd=Math.hypot(c.x-s.x, c.y-s.y);
+    if(dd<=bd && (!best || dd<best.dd)) best={...t, dd};
+  }
+  if(!best) return pt;
+  gpMs.snapHit={x:best.x, y:best.y, kind:best.kind};
+  return {x:best.x, y:best.y};
 }
 function gpMsScreen(pt){
   return {x:pt.x*a.zoom-a.panX, y:pt.y*a.zoom-a.panY};
@@ -1477,7 +1568,7 @@ function gpMsPolyLen(pts){
 }
 function gpMsMetrics(item){
   let unit=gpMs.displayUnit;
-  let out={label:item.label, type:item.type, value:"", unit:unit, dx:"", dy:"", angle:"", pixelLength:"", radius:"", diameter:"", cx:"", cy:""};
+  let out={label:item.label, type:item.type, value:"", unit:unit, dx:"", dy:"", angle:"", pixelLength:"", radius:"", diameter:"", cx:"", cy:"", arcLength:"", chordLength:"", sweep:""};
   if(item.type==="distance"){
     let p0=item.points[0], p1=item.points[1];
     let px=gpMsDist(p0,p1), dx=p1.x-p0.x, dy=p1.y-p0.y;
@@ -1496,6 +1587,20 @@ function gpMsMetrics(item){
     out.cx=gpMsFmt(c.cx,2); out.cy=gpMsFmt(c.cy,2);
     out.value=out.diameter;
     if(unit!=="px" && !gpMs.cal) out.unit="px";
+  } else if(item.type==="arc"){
+    let arc=gpMsArc(item.points[0], item.points[1], item.points[2]);
+    if(!arc){ out.value="invalid"; out.unit=""; return out; }
+    let real=unit!=="px" && !!gpMs.cal;
+    out.pixelLength=gpMsFmt(arc.arcLen,2);
+    out.radius=gpMsFmt(real?gpMsToUnit(arc.r,unit):arc.r, real?4:2);
+    out.diameter=gpMsFmt(real?gpMsToUnit(arc.r*2,unit):arc.r*2, real?4:2);
+    out.arcLength=gpMsFmt(real?gpMsToUnit(arc.arcLen,unit):arc.arcLen, real?4:2);
+    out.chordLength=gpMsFmt(real?gpMsToUnit(arc.chord,unit):arc.chord, real?4:2);
+    out.sweep=gpMsFmt(arc.sweepDeg,2);
+    out.angle=out.sweep;
+    out.cx=gpMsFmt(arc.cx,2); out.cy=gpMsFmt(arc.cy,2);
+    out.value=out.arcLength;
+    if(!real) out.unit="px";
   } else if(item.type==="angle"){
     let ang=gpMsAngleDeg(item.points[0], item.points[1], item.points[2]);
     out.value=gpMsFmt(ang,2); out.unit="deg"; out.angle=out.value;
@@ -1515,6 +1620,7 @@ function gpMsDefaultLabel(type){
   let n=gpMs.items.filter(i=>i.type===type).length+1;
   if(type==="distance") return "Distance "+n;
   if(type==="circle") return "Circle "+n;
+  if(type==="arc") return "Arc "+n;
   if(type==="angle") return "Angle "+n;
   return "Polyline "+n;
 }
@@ -1531,13 +1637,14 @@ function gpMsAddItem(type, points){
 }
 function gpMsNeed(mode){
   if(mode==="calibrate"||mode==="distance") return 2;
-  if(mode==="circle"||mode==="angle") return 3;
+  if(mode==="circle"||mode==="arc"||mode==="angle") return 3;
   return 2;
 }
 function gpMsHint(){
   if(gpMs.mode==="calibrate") return "Click two endpoints of a known length, then enter the real size.";
   if(gpMs.mode==="distance") return "Click two points to measure length, dx, dy, and angle.";
   if(gpMs.mode==="circle") return "Click 3 points on a bore, shaft, fillet, or hole.";
+  if(gpMs.mode==="arc") return "Click arc start, a point on the arc, then arc end.";
   if(gpMs.mode==="angle") return "Click first ray, then vertex, then second ray.";
   return "Click points along a path. Double-click or Enter finishes.";
 }
@@ -1591,7 +1698,7 @@ function gpMsPointerDown(e){
   e.preventDefault();
   d("view").setPointerCapture(e.pointerId);
   W=e.pointerId;
-  let hit=gpMsHitHandle(e);
+  let hit=gpMs.draft?null:gpMsHitHandle(e);
   if(hit){
     gpMsPushUndo();
     gpMs.selected=hit.id==="cal"?null:hit.id;
@@ -1623,7 +1730,7 @@ function gpMsPointerDown(e){
 function gpMsPointerMove(e){
   if(!gpMsOn()) return false;
   let origin=gpMs.drag?gpMs.drag.origin:(gpMs.draft&&gpMs.draft.points.length?gpMs.draft.points[gpMs.draft.points.length-1]:null);
-  let pt=gpMsEventPt(e, e.shiftKey, origin);
+  let pt=gpMsEventPt(e, e.shiftKey, origin, gpMs.drag?{id:gpMs.drag.hit.id, idx:gpMs.drag.hit.idx, kind:"node"}:null);
   gpMs.cursor=pt;
   Li({x:Math.floor(pt.x), y:Math.floor(pt.y)});
   if(gpMs.drag && e.pointerId===W){
@@ -1658,6 +1765,7 @@ function gpMsCommitDraft(){
     return;
   }
   if(mode==="circle" && !gpMsCircle(pts[0],pts[1],pts[2])){ C("Those 3 points do not form a circle."); gpMs.draft=null; y({view:true}); return; }
+  if(mode==="arc" && !gpMsArc(pts[0],pts[1],pts[2])){ C("Those 3 points do not form an arc."); gpMs.draft=null; y({view:true}); return; }
   if(mode==="angle"){
     let ang=gpMsAngleDeg(pts[0], pts[1], pts[2]);
     if(!Number.isFinite(ang)){ C("Angle rays need length."); gpMs.draft=null; y({view:true}); return; }
@@ -1733,10 +1841,10 @@ function gpMsNudge(dx, dy){
   return true;
 }
 function gpMsCsv(sep){
-  let rows=[["label","type","value","unit","dx","dy","angle","pixel_length","radius","diameter","cx","cy"]];
+  let rows=[["label","type","value","unit","dx","dy","angle","pixel_length","radius","diameter","cx","cy","arc_length","chord_length","sweep"]];
   for(let item of gpMs.items){
     let m=gpMsMetrics(item);
-    rows.push([item.label, item.type, m.value, m.unit, m.dx, m.dy, m.angle, m.pixelLength, m.radius, m.diameter, m.cx, m.cy]);
+    rows.push([item.label, item.type, m.value, m.unit, m.dx, m.dy, m.angle, m.pixelLength, m.radius, m.diameter, m.cx, m.cy, m.arcLength, m.chordLength, m.sweep]);
   }
   return rows.map(r=>r.map(c=>{
     let s=String(c??"");
@@ -1757,6 +1865,17 @@ async function gpMsCopy(sep){
     C("Copy failed. The table text is ready to copy from the Measure pane.");
   }
 }
+function gpMsDrawCenter(ctx, c, scale, ox, oy){
+  let x=c.cx*scale+ox, y=c.cy*scale+oy;
+  ctx.save();
+  ctx.strokeStyle="rgba(244,176,9,0.85)";
+  ctx.lineWidth=1;
+  ctx.beginPath();
+  ctx.moveTo(x-5, y); ctx.lineTo(x+5, y);
+  ctx.moveTo(x, y-5); ctx.lineTo(x, y+5);
+  ctx.stroke();
+  ctx.restore();
+}
 function gpMsDrawItem(ctx, item, scale, ox, oy, selected){
   if(!item.visible && scale===a.zoom) return;
   let pts=item.points.map(p=>({x:p.x*scale+ox, y:p.y*scale+oy}));
@@ -1776,9 +1895,27 @@ function gpMsDrawItem(ctx, item, scale, ox, oy, selected){
       ctx.beginPath();
       ctx.arc(c.cx*scale+ox, c.cy*scale+oy, c.r*scale, 0, Math.PI*2);
       ctx.stroke();
+      gpMsDrawCenter(ctx, c, scale, ox, oy);
+    }
+  } else if(item.type==="arc"){
+    let arc=gpMsArc(item.points[0], item.points[1], item.points[2]);
+    if(arc){
       ctx.beginPath();
-      ctx.arc(c.cx*scale+ox, c.cy*scale+oy, 2.5, 0, Math.PI*2);
-      ctx.fill();
+      ctx.arc(arc.cx*scale+ox, arc.cy*scale+oy, arc.r*scale, arc.a0, arc.a2, !arc.ccw);
+      ctx.stroke();
+      gpMsDrawCenter(ctx, arc, scale, ox, oy);
+      ctx.save();
+      ctx.setLineDash([3,3]);
+      ctx.beginPath();
+      ctx.moveTo(arc.cx*scale+ox, arc.cy*scale+oy);
+      ctx.lineTo(pts[1].x, pts[1].y);
+      ctx.stroke();
+      ctx.restore();
+      let mArc=gpMsMetrics(item);
+      let rx=(arc.cx+item.points[1].x)/2, ry=(arc.cy+item.points[1].y)/2;
+      let rtxt="R "+mArc.radius+" "+mArc.unit;
+      ctx.lineWidth=3; ctx.strokeStyle="#000"; ctx.strokeText(rtxt, rx*scale+ox+6, ry*scale+oy-4);
+      ctx.fillStyle="#F4B009"; ctx.fillText(rtxt, rx*scale+ox+6, ry*scale+oy-4);
     }
   } else if(item.type==="angle"){
     ctx.beginPath();
@@ -1828,14 +1965,49 @@ function gpMsDrawDraft(ctx){
     let c=gpMsCircle(pts[0], pts[1], pts[2]);
     if(c){ let s=gpMsScreen({x:c.cx,y:c.cy}); ctx.beginPath(); ctx.arc(s.x,s.y,c.r*a.zoom,0,Math.PI*2); ctx.stroke(); }
   }
+  if(gpMs.draft.mode==="arc" && pts.length>=3){
+    let arc=gpMsArc(pts[0], pts[1], pts[2]);
+    if(arc){
+      let s=gpMsScreen({x:arc.cx,y:arc.cy});
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, arc.r*a.zoom, arc.a0, arc.a2, !arc.ccw);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+function gpMsHideCanvasIfNeeded(){
+  if(gpMs.canvasVisible || !Re || !p) return;
+  let e=Re, t=we();
+  let n=Ot(), o=Wt();
+  let [i,r]=Me(-a.panX, -a.panX+n*a.zoom, t), [l,c]=Me(-a.panY, -a.panY+o*a.zoom, t);
+  e.save();
+  e.beginPath(); e.rect(i, l, r, c); e.clip();
+  if(a.bgMode==="magenta"){ e.fillStyle="#FF00FF"; e.fillRect(i,l,r,c); }
+  else if(a.bgMode==="custom"){ e.fillStyle=a.bgCustom||"#808080"; e.fillRect(i,l,r,c); }
+  else Ea(e, i, l, r, c);
+  e.restore();
+}
+function gpMsDrawSnap(ctx){
+  if(!gpMs.snapHit) return;
+  let s=gpMsScreen(gpMs.snapHit);
+  ctx.save();
+  ctx.strokeStyle="#4CC3FF";
+  ctx.lineWidth=2;
+  ctx.beginPath();
+  ctx.arc(s.x, s.y, gpMs.snapHit.kind==="center"?9:7, 0, Math.PI*2);
+  ctx.stroke();
   ctx.restore();
 }
 function gpMsDrawView(){
   if(!Re) return;
+  gpMsHideCanvasIfNeeded();
   let e=Re;
   e.save();
-  gpMsDrawCal(e, a.zoom, -a.panX, -a.panY);
-  for(let item of gpMs.items) gpMsDrawItem(e, item, a.zoom, -a.panX, -a.panY, item.id===gpMs.selected);
+  if(gpMs.layerVisible){
+    gpMsDrawCal(e, a.zoom, -a.panX, -a.panY);
+    for(let item of gpMs.items) gpMsDrawItem(e, item, a.zoom, -a.panX, -a.panY, item.id===gpMs.selected);
+  }
   gpMsDrawDraft(e);
   if(gpMsOn() && gpMs.cursor){
     let s=gpMsScreen(gpMs.cursor);
@@ -1845,6 +2017,7 @@ function gpMsDrawView(){
     let [rx,ry,rw,rh]=D(ix, iy, 1, 1);
     e.strokeStyle="#ffffff"; e.strokeRect(rx+0.5, ry+0.5, Math.max(0,rw-1), Math.max(0,rh-1));
   }
+  gpMsDrawSnap(e);
   e.restore();
   gpMsDrawLoupe();
 }
@@ -1878,6 +2051,15 @@ function gpMsDrawLoupe(){
   ctx.strokeStyle="#F4B009"; ctx.lineWidth=1;
   ctx.strokeRect(half*mag+0.5, half*mag+0.5, mag-1, mag-1);
   ctx.beginPath(); ctx.moveTo(n/2+0.5, 0); ctx.lineTo(n/2+0.5, n); ctx.moveTo(0, n/2+0.5); ctx.lineTo(n, n/2+0.5); ctx.stroke();
+  if(gpMs.snapHit){
+    let sx=(Math.floor(gpMs.snapHit.x)-cx+half)*mag + mag/2;
+    let sy=(Math.floor(gpMs.snapHit.y)-cy+half)*mag + mag/2;
+    ctx.strokeStyle="#4CC3FF";
+    ctx.lineWidth=2;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 10, 0, Math.PI*2);
+    ctx.stroke();
+  }
 }
 function gpMsNiceLength(targetPx){
   if(!gpMs.cal) return {px:Math.max(20, Math.round(targetPx)), label:gpMsFmt(Math.max(20, Math.round(targetPx)),0)+" px"};
@@ -1935,12 +2117,39 @@ function gpMsLiveText(){
   }
   return s;
 }
+function gpMsSetLayerVisible(v){
+  gpMs.layerVisible=!!v;
+  gpMsSyncUi();
+  y({view:true});
+  C(gpMs.layerVisible?"Measurements layer shown.":"Measurements layer hidden.");
+}
+function gpMsSyncLayers(){
+  let canvasEye=d("layer-canvas-eye");
+  if(canvasEye){
+    canvasEye.classList.toggle("is-off", !gpMs.canvasVisible);
+    canvasEye.textContent=gpMs.canvasVisible?"Eye":"Off";
+    canvasEye.setAttribute("aria-pressed", gpMs.canvasVisible?"true":"false");
+  }
+  let measureEye=d("layer-measure-eye");
+  if(measureEye){
+    measureEye.classList.toggle("is-off", !gpMs.layerVisible);
+    measureEye.textContent=gpMs.layerVisible?"Eye":"Off";
+    measureEye.setAttribute("aria-pressed", gpMs.layerVisible?"true":"false");
+  }
+  let show=d("ms-layer-show");
+  if(show) show.checked=!!gpMs.layerVisible;
+}
 function gpMsSyncUi(){
   let pane=document.querySelector(".pane-measure");
   if(pane) pane.hidden = !gpMsOn();
+  let layers=document.querySelector(".pane-layers");
+  if(layers) layers.hidden=false;
   if(!d("ms-panel")) return;
   for(let b of document.querySelectorAll("[data-msmode]")) b.classList.toggle("on", b.dataset.msmode===gpMs.mode);
   for(let b of document.querySelectorAll("[data-msunit]")) b.classList.toggle("on", b.dataset.msunit===gpMs.displayUnit);
+  let snap=d("ms-snap-nodes"); if(snap) snap.checked=!!gpMs.snapNodes;
+  let show=d("ms-layer-show"); if(show) show.checked=!!gpMs.layerVisible;
+  gpMsSyncLayers();
   d("ms-scale") && (d("ms-scale").textContent=gpMsScaleText());
   d("ms-live") && (d("ms-live").textContent=gpMsLiveText()||gpMsHint());
   let body=d("ms-tbody");
@@ -1998,6 +2207,8 @@ function gpMsBind(){
       let item=gpMs.items.find(i=>i.id===Number(e.target.dataset.msLabel));
       if(item){ gpMsPushUndo(); item.label=e.target.value.trim()||item.label; gpMsSyncUi(); y({view:true}); }
     }
+    if(e.target.id==="ms-snap-nodes"){ gpMs.snapNodes=e.target.checked; gpMsSyncUi(); }
+    if(e.target.id==="ms-layer-show"){ gpMsSetLayerVisible(e.target.checked); }
   });
   d("ms-cal-apply")?.addEventListener("click", gpMsApplyCal);
   d("ms-cal-dialog")?.addEventListener("close", ()=>{
@@ -2022,11 +2233,14 @@ function gpMsInject(){
     let wrap=document.createElement("div");
     wrap.innerHTML=it("measure","Measure",`
       <div id="ms-panel">
-        <div class="ms-modes">
-          <button type="button" data-msmode="calibrate">Calibrate</button>
+        <div class="ms-primary" role="group" aria-label="Primary measure tools">
           <button type="button" data-msmode="distance">Distance</button>
-          <button type="button" data-msmode="circle">3-pt circle</button>
-          <button type="button" data-msmode="angle">3-pt angle</button>
+          <button type="button" data-msmode="circle">Circle</button>
+          <button type="button" data-msmode="arc">Arc</button>
+          <button type="button" data-msmode="angle">Angle</button>
+        </div>
+        <div class="ms-secondary">
+          <button type="button" data-msmode="calibrate">Calibrate</button>
           <button type="button" data-msmode="polyline">Polyline</button>
         </div>
         <p id="ms-scale" class="ms-scale"></p>
@@ -2035,6 +2249,8 @@ function gpMsInject(){
           <button type="button" id="ms-recal">Recalibrate</button>
           <button type="button" id="ms-clear-cal">Clear calibration</button>
         </div>
+        <label class="check"><input id="ms-snap-nodes" type="checkbox" checked> Snap nodes</label>
+        <label class="check"><input id="ms-layer-show" type="checkbox" checked> Show measurements layer</label>
         <div class="choice-row" role="group" aria-label="Display unit">
           <button type="button" data-msunit="in">in</button>
           <button type="button" data-msunit="mm">mm</button>
@@ -2052,11 +2268,31 @@ function gpMsInject(){
           <button type="button" id="ms-export">Export annotated PNG</button>
           <button type="button" id="ms-clear">Clear measurements</button>
         </div>
-        <p class="note">Measure mode does not change the canvas. Hold Shift to snap to horizontal, vertical, or 45 degrees. Drag handles to adjust. Arrow keys nudge the selected point. Double-click or Enter finishes a polyline.</p>
+        <p class="note">Measure mode does not change the canvas. Hold Shift to snap to horizontal, vertical, or 45 degrees. Snap nodes pulls to nearby endpoints and circle or arc centers. Hold Alt to bypass node snap. Drag handles to adjust. Arrow keys nudge the selected point. Double-click or Enter finishes a polyline.</p>
       </div>`);
     let pane=wrap.firstElementChild;
     side.prepend(pane);
     pane.querySelector(".pane-toggle")?.addEventListener("click", ()=>yr("measure"));
+  }
+  if(side && !d("layer-panel")){
+    let wrap=document.createElement("div");
+    wrap.innerHTML=it("layers","Layers",`
+      <div id="layer-panel" class="layer-list">
+        <div class="layer-row" data-layer="canvas">
+          <button type="button" class="layer-eye" id="layer-canvas-eye" title="Show or hide the canvas artwork" aria-label="Canvas visibility">Eye</button>
+          <div class="layer-name">Canvas<span class="layer-note">Drawing pixels</span></div>
+        </div>
+        <div class="layer-row is-overlay" data-layer="measurements">
+          <button type="button" class="layer-eye" id="layer-measure-eye" title="Show or hide the Measurements overlay" aria-label="Measurements overlay visibility">Eye</button>
+          <div class="layer-name">Measurements<span class="layer-note">Non-destructive overlay</span></div>
+        </div>
+      </div>
+      <p class="note">The Measurements layer sits above the canvas and does not change drawing pixels.</p>`);
+    let pane=wrap.firstElementChild;
+    side.prepend(pane);
+    pane.querySelector(".pane-toggle")?.addEventListener("click", ()=>yr("layers"));
+    d("layer-canvas-eye")?.addEventListener("click", ()=>{ gpMs.canvasVisible=!gpMs.canvasVisible; gpMsSyncLayers(); y({view:true}); });
+    d("layer-measure-eye")?.addEventListener("click", ()=>gpMsSetLayerVisible(!gpMs.layerVisible));
   }
   if(!d("ms-cal-dialog")){
     let dlg=document.createElement("dialog");
@@ -2094,7 +2330,7 @@ function gpMsInject(){
   if(help && !help.dataset.msHelp){
     help.dataset.msHelp="1";
     let li=document.createElement("li");
-    li.innerHTML="<kbd>D</kbd> measure. Calibrate with 2 points and a known length, then measure distance, 3-point circle, 3-point angle, or a polyline. This does not change the canvas.";
+    li.innerHTML="<kbd>D</kbd> measure. Calibrate with 2 points and a known length, then measure Distance, Circle, Arc, Angle, or a polyline. Snap nodes is on by default. Hold Alt to bypass node snap. This does not change the canvas.";
     help.append(li);
   }
   gpMs.bound=false;
@@ -2105,6 +2341,7 @@ function gpMsInstall(){
   ya.measure="Measure";
   Jo.measure={svg:'<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.5" d="M2 12.5 12.5 2"/><path fill="currentColor" d="M2 11h2v2H2zm3.2-3.2h1.4v1.4H5.2zm3.2-3.2h1.4v1.4H8.4zM12 2h2v2h-2z"/></svg>', png:"", pngActive:""};
   if(a.panes.measure==null) a.panes.measure=true;
+  if(a.panes.layers==null) a.panes.layers=true;
   let origBr=br;
   br=function(){ origBr(); gpMsInject(); };
   let origYa=Ya;
@@ -2118,7 +2355,7 @@ function gpMsInstall(){
   };
   let origDown=$a;
   $a=function(e){
-    if(gpMsOn() && e.button===0 && !a.space && !e.altKey){ gpMsPointerDown(e); return; }
+    if(gpMsOn() && e.button===0 && !a.space){ gpMsPointerDown(e); return; }
     origDown(e);
   };
   let origMove=_a;
@@ -2176,14 +2413,18 @@ function gpMsInstall(){
   scList=function(){
     let t=origSc();
     t[0][1].push(["D","Measure tool (non-destructive)"]);
-    t.push(["Measure",[["D","Measure tool"],["Shift (hold)","Snap measure lines to horizontal, vertical, or 45 degrees"],["Enter or double-click","Finish a polyline"],["Arrow keys","Nudge the selected measurement point (Shift: 0.1 px)"],["Delete","Delete the selected measurement"],["Esc","Cancel the current measure draft"]]]);
+    t.push(["Measure",[["D","Measure tool"],["Shift (hold)","Snap measure lines to horizontal, vertical, or 45 degrees"],["Alt (hold)","Bypass node-to-node snapping"],["Enter or double-click","Finish a polyline"],["Arrow keys","Nudge the selected measurement point (Shift: 0.1 px)"],["Delete","Delete the selected measurement"],["Esc","Cancel the current measure draft"]]]);
     return t;
   };
 }
 function gpMsAttachApi(){
   if(!window.__sprite) return;
   window.__sprite.measure={
-    state:()=>({mode:gpMs.mode, cal:gpMs.cal, items:gpMs.items, displayUnit:gpMs.displayUnit, csv:gpMsCsv(","), tsv:gpMsCsv("\t")}),
+    state:()=>({mode:gpMs.mode, cal:gpMs.cal, items:gpMs.items, displayUnit:gpMs.displayUnit, csv:gpMsCsv(","), tsv:gpMsCsv("\t"), snapNodes:gpMs.snapNodes, snapHit:gpMs.snapHit, layerVisible:gpMs.layerVisible, canvasVisible:gpMs.canvasVisible}),
+    setSnapNodes:(v)=>{ gpMs.snapNodes=!!v; gpMsSyncUi(); },
+    setLayerVisible:(v)=>gpMsSetLayerVisible(v),
+    setCanvasVisible:(v)=>{ gpMs.canvasVisible=!!v; gpMsSyncLayers(); y({view:true}); },
+    arc:gpMsArc,
     setMode:(m)=>{ gpMs.mode=m; gpMs.draft=null; gpMsSyncUi(); },
     setDisplayUnit:(u)=>{ gpMs.displayUnit=u; gpMsSyncUi(); y({view:true}); },
     applyCalibration:(p0,p1,length,unit)=>{
