@@ -1645,7 +1645,12 @@ function gpMsHint(){
   if(gpMs.mode==="distance") return "Click two points to measure length, dx, dy, and angle.";
   if(gpMs.mode==="circle") return "Click 3 points on a bore, shaft, fillet, or hole.";
   if(gpMs.mode==="arc") return "Click arc start, a point on the arc, then arc end.";
-  if(gpMs.mode==="angle") return "Click first ray, then vertex, then second ray.";
+  if(gpMs.mode==="angle"){
+    let n=gpMs.draft&&gpMs.draft.mode==="angle"?gpMs.draft.points.length:0;
+    if(n<=0) return "Click arm 1 (snaps to nodes) -> vertex -> arm 2.";
+    if(n===1) return "Click vertex (snaps to nodes) -> arm 2.";
+    return "Click arm 2 (snaps to nodes).";
+  }
   return "Click points along a path. Double-click or Enter finishes.";
 }
 function gpMsOrigin(){
@@ -1698,7 +1703,11 @@ function gpMsPointerDown(e){
   e.preventDefault();
   d("view").setPointerCapture(e.pointerId);
   W=e.pointerId;
-  let hit=gpMs.draft?null:gpMsHitHandle(e);
+  let placingAngle=gpMs.mode==="angle" && gpMs.snapNodes && !e.altKey && gpMsSnapTargets(null).some(t=>{
+    let s=gpMsScreen(t), r=d("view").getBoundingClientRect();
+    return Math.hypot((e.clientX-r.left)-s.x, (e.clientY-r.top)-s.y)<=11;
+  });
+  let hit=(gpMs.draft||placingAngle)?null:gpMsHitHandle(e);
   if(hit){
     gpMsPushUndo();
     gpMs.selected=hit.id==="cal"?null:hit.id;
@@ -1921,6 +1930,7 @@ function gpMsDrawItem(ctx, item, scale, ox, oy, selected){
     ctx.beginPath();
     ctx.moveTo(pts[0].x, pts[0].y); ctx.lineTo(pts[1].x, pts[1].y); ctx.lineTo(pts[2].x, pts[2].y);
     ctx.stroke();
+    gpMsDrawAngleArc(ctx, item.points, scale, ox, oy);
   }
   for(let p of pts){
     ctx.fillStyle="#ffffff";
@@ -1934,6 +1944,45 @@ function gpMsDrawItem(ctx, item, scale, ox, oy, selected){
   ctx.lineWidth=3; ctx.strokeStyle="#000"; ctx.strokeText(text, anchor.x+8, anchor.y-6);
   ctx.fillStyle="#F4B009"; ctx.fillText(text, anchor.x+8, anchor.y-6);
   ctx.restore();
+}
+function gpMsDrawAngleArc(ctx, pts, scale, ox, oy){
+  if(!pts || pts.length<3) return;
+  let v=pts[1], rPx=Math.min(gpMsDist(pts[0], v), gpMsDist(pts[2], v))*0.28;
+  if(!(rPx>0.5)) return;
+  let a0=Math.atan2(pts[0].y-v.y, pts[0].x-v.x);
+  let a1=Math.atan2(pts[2].y-v.y, pts[2].x-v.x);
+  let dlt=gpMsNormAng(a1-a0);
+  let ccw=dlt<=Math.PI;
+  ctx.save();
+  ctx.strokeStyle="#F4B009";
+  ctx.lineWidth=1.5;
+  ctx.beginPath();
+  ctx.arc(v.x*scale+ox, v.y*scale+oy, rPx*scale, a0, a1, !ccw);
+  ctx.stroke();
+  let mid=ccw?a0+dlt/2:a0-gpMsNormAng(a0-a1)/2;
+  let lx=v.x+Math.cos(mid)*(rPx+8/scale), ly=v.y+Math.sin(mid)*(rPx+8/scale);
+  let ang=gpMsAngleDeg(pts[0], v, pts[2]);
+  let text=gpMsFmt(ang,2)+" deg";
+  ctx.font="12px Inter, system-ui, sans-serif";
+  ctx.lineWidth=3; ctx.strokeStyle="#000";
+  ctx.strokeText(text, lx*scale+ox, ly*scale+oy);
+  ctx.fillStyle="#F4B009";
+  ctx.fillText(text, lx*scale+ox, ly*scale+oy);
+  ctx.restore();
+}
+function gpMsSamePt(a,b){return gpMsDist(a,b)<=0.51}
+function gpMsSegMatch(a,b,c,d){
+  return (gpMsSamePt(a,c)&&gpMsSamePt(b,d))||(gpMsSamePt(a,d)&&gpMsSamePt(b,c));
+}
+function gpMsSegmentExists(a,b, skip){
+  for(let item of gpMs.items){
+    if(item===skip || !item.visible) continue;
+    if(item.type==="distance" && item.points.length>=2 && gpMsSegMatch(a,b,item.points[0], item.points[1])) return true;
+    if(item.type==="polyline"){
+      for(let i=1;i<item.points.length;i++) if(gpMsSegMatch(a,b,item.points[i-1], item.points[i])) return true;
+    }
+  }
+  return false;
 }
 function gpMsDrawCal(ctx, scale, ox, oy){
   if(!gpMs.cal) return;
@@ -1964,6 +2013,12 @@ function gpMsDrawDraft(ctx){
   if(gpMs.draft.mode==="circle" && pts.length>=3){
     let c=gpMsCircle(pts[0], pts[1], pts[2]);
     if(c){ let s=gpMsScreen({x:c.cx,y:c.cy}); ctx.beginPath(); ctx.arc(s.x,s.y,c.r*a.zoom,0,Math.PI*2); ctx.stroke(); }
+  }
+  if(gpMs.draft.mode==="angle" && pts.length>=2){
+    ctx.beginPath();
+    pts.forEach((p,i)=>{ let s=gpMsScreen(p); i?ctx.lineTo(s.x,s.y):ctx.moveTo(s.x,s.y); });
+    ctx.stroke();
+    if(pts.length>=3) gpMsDrawAngleArc(ctx, pts, a.zoom, -a.panX, -a.panY);
   }
   if(gpMs.draft.mode==="arc" && pts.length>=3){
     let arc=gpMsArc(pts[0], pts[1], pts[2]);
@@ -2125,7 +2180,13 @@ function gpMsSvgBuild(includeLabels){
         geom.push('<path d="M '+gpMsNum(a0.x)+' '+gpMsNum(a0.y)+' A '+N(arc.r)+' '+N(arc.r)+' 0 '+large+' '+sweep+' '+gpMsNum(a1.x)+' '+gpMsNum(a1.y)+'"/>');
       }
     } else if(item.type==="angle" && pts.length>=3){
-      geom.push('<polyline points="'+P(pts[0])+' '+P(pts[1])+' '+P(pts[2])+'"/>');
+      let ray1=!gpMsSegmentExists(pts[0], pts[1], item);
+      let ray2=!gpMsSegmentExists(pts[1], pts[2], item);
+      if(ray1 && ray2) geom.push('<polyline points="'+P(pts[0])+' '+P(pts[1])+' '+P(pts[2])+'"/>');
+      else {
+        if(ray1) geom.push('<line x1="'+gpMsNum(gpMsSvgPt(pts[0], sc.pxPer).x)+'" y1="'+gpMsNum(gpMsSvgPt(pts[0], sc.pxPer).y)+'" x2="'+gpMsNum(gpMsSvgPt(pts[1], sc.pxPer).x)+'" y2="'+gpMsNum(gpMsSvgPt(pts[1], sc.pxPer).y)+'"/>');
+        if(ray2) geom.push('<line x1="'+gpMsNum(gpMsSvgPt(pts[1], sc.pxPer).x)+'" y1="'+gpMsNum(gpMsSvgPt(pts[1], sc.pxPer).y)+'" x2="'+gpMsNum(gpMsSvgPt(pts[2], sc.pxPer).x)+'" y2="'+gpMsNum(gpMsSvgPt(pts[2], sc.pxPer).y)+'"/>');
+      }
     }
     if(!includeLabels) continue;
     for(let pt of pts){
@@ -2152,8 +2213,8 @@ function gpMsSvgBuild(includeLabels){
       }
     }
     let m=gpMsMetrics(item);
-    let anchor=gpMsSvgPt(pts[pts.length-1], sc.pxPer);
-    let label=item.label+": "+m.value+" "+m.unit;
+    let anchor=item.type==="angle"&&pts.length>=3?gpMsSvgPt(pts[1], sc.pxPer):gpMsSvgPt(pts[pts.length-1], sc.pxPer);
+    let label=item.type==="angle"?item.label+": "+m.value+" deg":item.label+": "+m.value+" "+m.unit;
     notes.push('<text x="'+gpMsNum(anchor.x+font*0.35)+'" y="'+gpMsNum(anchor.y-font*0.25)+'" font-size="'+gpMsNum(font)+'" font-family="sans-serif" fill="#111111" stroke="none">'+gpMsXml(label)+'</text>');
   }
   if(includeLabels && gpMs.cal){
