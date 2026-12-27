@@ -33,6 +33,7 @@ a Windows desktop shortcut with the GlafenPaint icon.
 - Pick a tool from the left column. Left-click draws with the primary color, and right-click draws with the secondary color.
 - Main tools: Pencil (P), Eraser (E), Fill (F), Eyedropper (I), Brush (B), Airbrush (K), Text (T), Rectangle select (M), and Measure (D).
 - Rectangle and circle tools have a Square or Circle checkbox to keep a true square or true circle. The line tool has an "Adjust ends" checkbox: when checked, drag the handles on a line's ends before it is set (modern Paint); unchecked, the line is set on mouse-up, like classic MS Paint.
+- Line, Curve, Rectangle, and Circle have a Size slider for stroke thickness, matching the Brush tool (1 to 16).
 - Below the tools are Flip H, Flip V, Rotate +90, Rotate -90, Copy, Cut, Paste, and Del.
 - While you drag a line, rectangle, circle, selection, or text box, the bottom bar shows its size (w and h) and the x and y of where the drag started and where it ends.
 - The right side pane holds Layers, Animation, Preview, Frame grid, Palette, Measure, and Sprite check.
