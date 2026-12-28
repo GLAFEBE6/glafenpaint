@@ -60,6 +60,17 @@ describe("layers, layer switching, and 0.1x zoom", { timeout: 120000 }, () => {
     await new Promise((resolve) => server.close(resolve));
   });
 
+  test("visible layers say On and hidden layers say Off", async () => {
+    await page.evaluate(() => window.__sprite.newImage(32, 32));
+    assert.equal(await page.locator("#layer-canvas-eye").innerText(), "On");
+    assert.equal(await page.locator("#layer-measure-eye").innerText(), "On");
+    await page.click("#layer-canvas-eye");
+    assert.equal(await page.locator("#layer-canvas-eye").innerText(), "Off");
+    await page.click("#layer-canvas-eye");
+    assert.equal(await page.locator("#layer-canvas-eye").innerText(), "On");
+    assert.match(await page.locator(".pane-layers .note").innerText(), /On\/Off/);
+  });
+
   test("clicking Canvas after Measurements leaves measure mode", async () => {
     await page.evaluate(() => window.__sprite.newImage(64, 64));
     await page.click('button.tool[data-tool="measure"]');

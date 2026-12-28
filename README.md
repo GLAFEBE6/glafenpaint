@@ -1,4 +1,4 @@
-# GlafenPaint v14.5
+# GlafenPaint v14.7
 
 GlafenPaint is a free, offline pixel and sprite paint tool by GlafenTech LLC.
 It runs in your web browser straight from a single HTML file. There is nothing
@@ -6,14 +6,14 @@ to install, it works with no internet connection, and your files stay on your
 own computer.
 
 - **Try it online:** <https://glafebe6.github.io/glafenpaint/>
-- **Download for offline use:** [Releases](https://github.com/GLAFEBE6/glafenpaint/releases) (get `GlafenPaint-v14.5.zip`)
+- **Download for offline use:** [Releases](https://github.com/GLAFEBE6/glafenpaint/releases) (get `GlafenPaint-v14.7.zip`)
 - **Website:** <https://glafentech.com>
 
 ## Run it offline
 
-1. Download `GlafenPaint-v14.5.zip` from the [Releases](https://github.com/GLAFEBE6/glafenpaint/releases) page.
+1. Download `GlafenPaint-v14.7.zip` from the [Releases](https://github.com/GLAFEBE6/glafenpaint/releases) page.
 2. Unzip it. Right-click the zip and choose "Extract All...".
-3. Open the `GlafenPaint-v14.5` folder and double-click `GlafenPaint.html`.
+3. Open the `GlafenPaint-v14.7` folder and double-click `GlafenPaint.html`.
 4. It opens in your default web browser: Chrome, Edge, Brave, or Firefox.
 
 The zip also includes the app icons and a README with beginner steps for making
@@ -37,14 +37,14 @@ a Windows desktop shortcut with the GlafenPaint icon.
 - Below the tools are Flip H, Flip V, Rotate +90, Rotate -90, Copy, Cut, Paste, and Del.
 - While you drag a line, rectangle, circle, selection, or text box, the bottom bar shows its size (w and h) and the x and y of where the drag started and where it ends.
 - The right side pane holds Layers, Animation, Preview, Frame grid, Palette, Measure, and Sprite check.
-- Layers can add drawing layers, choose the layer you paint on, change opacity, and hide or show a layer. Click Canvas to leave Measure and paint again. Click Measurements to use the Measure tool.
+- Layers can add drawing layers, choose the layer you paint on, change opacity, and hide or show a layer. A visible layer shows On; a hidden layer shows Off. Click Canvas to leave Measure and paint again. Click Measurements to use the Measure tool.
 - Zoom goes from 0.1× to 16×, including the slider, +/− buttons, keyboard, and Ctrl+wheel.
 - Measure (D) is non-destructive. Calibrate with two clicks on a known length, then measure Distance, Circle, Arc, Angle, or a polyline. Hold Shift to snap to horizontal, vertical, or 45 degrees. Snap nodes is on by default and pulls to nearby endpoints and circle or arc centers. Hold Alt to bypass node snap. The Measurements overlay can be shown or hidden from the Layers pane or the Measure pane. Copy CSV or TSV, or export an annotated PNG or a 1:1 SVG without changing the canvas. Include labels can be turned off for bare CAD geometry.
 - Click the "Shortcuts" button at the top to see every keyboard shortcut.
 
 ## Version
 
-GlafenPaint v14.5, December 21, 2026.
+GlafenPaint v14.7, December 28, 2026.
 
 ## License
 

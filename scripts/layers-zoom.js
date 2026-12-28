@@ -293,7 +293,7 @@ function gpLyRender(){
   let measure=document.createElement("div");
   measure.className="layer-row is-overlay"+(gpMsOn()?" is-active":"");
   measure.dataset.layer="measurements";
-  measure.innerHTML=`<button type="button" class="layer-eye" id="layer-measure-eye" title="Show or hide the Measurements overlay" aria-label="Measurements overlay visibility">${gpMs.layerVisible?"Eye":"Off"}</button>
+  measure.innerHTML=`<button type="button" class="layer-eye" id="layer-measure-eye" title="Show or hide the Measurements overlay" aria-label="Measurements overlay visibility">${gpMs.layerVisible?"On":"Off"}</button>
     <div class="layer-name">Measurements<span class="layer-note">Non-destructive overlay</span></div>`;
   panel.append(measure);
   for(let i=gpLy.layers.length-1;i>=0;i--){
@@ -307,7 +307,7 @@ function gpLyRender(){
     eye.title="Show or hide "+layer.name;
     eye.setAttribute("aria-label", layer.name+" visibility");
     eye.setAttribute("aria-pressed", layer.visible?"true":"false");
-    eye.textContent=layer.visible?"Eye":"Off";
+    eye.textContent=layer.visible?"On":"Off";
     let name=document.createElement("div");
     name.className="layer-name";
     name.innerHTML="";
@@ -355,7 +355,7 @@ function gpLyBindPanel(){
     panel.before(actions);
   }
   let note=pane.querySelector(".note");
-  if(note) note.textContent="Click a drawing layer to paint on it. Opacity and Eye affect that layer only. Measurements stay on top and do not change pixels.";
+  if(note) note.textContent="Click a drawing layer to paint on it. Opacity and the On/Off button affect that layer only. Measurements stay on top and do not change pixels.";
   pane.addEventListener("click", e=>{
     if(e.target.closest("#layer-add")){ gpLyAdd(); return; }
     if(e.target.closest("#layer-del")){ gpLyDelete(); return; }
